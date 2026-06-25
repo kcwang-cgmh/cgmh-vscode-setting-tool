@@ -65,24 +65,9 @@
 | `cgmh.skipEnvironmentCheck` | `false` | 啟動時略過自動環境檢測 |
 | `cgmh.requiredDotnetSdkVersion` | `"8"` | 必要的 .NET SDK 主版本號 |
 
-## 開發
+## 開發文件
 
-```bash
-# 安裝依賴
-npm install
-
-# 開發模式（自動重新打包）
-npm run watch
-
-# 執行測試
-npm test
-
-# 型別檢查
-npm run lint
-
-# 打包 VSIX
-npx @vscode/vsce package --no-dependencies
-```
+開發環境安裝、測試與 VSIX 打包流程請見 [docs/development.md](docs/development.md)。
 
 ## License
 
