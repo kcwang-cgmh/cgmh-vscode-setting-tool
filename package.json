@@ -86,7 +86,7 @@
           {
             "id": "cgmh.setup.profile",
             "title": "建立設定檔",
-            "description": "建立新的 VS Code 設定檔 (Profile) 並套用長庚醫科標準設定，包含 Copilot、編輯器、終端等配置。\n\n[建立設定檔](command:cgmh.setupProfile)",
+            "description": "將長庚醫科標準設定套用到目前的設定檔 (Profile)，或先建立新的設定檔再套用，包含 Copilot、編輯器、終端等配置。\n\n[建立設定檔](command:cgmh.setupProfile)",
             "media": {
               "markdown": "media/walkthrough/setup-profile.md"
             }
@@ -94,7 +94,7 @@
           {
             "id": "cgmh.setup.extensions",
             "title": "安裝推薦延伸模組",
-            "description": "依分類選擇並安裝推薦的延伸模組，包含 C#/.NET、Git 工具、開發輔助等 33 個精選模組。\n\n[安裝延伸模組](command:cgmh.installExtensions)",
+            "description": "依分類選擇並安裝推薦的延伸模組，包含 C#/.NET、Git 工具、開發輔助等 34 個精選模組。\n\n[安裝延伸模組](command:cgmh.installExtensions)",
             "media": {
               "markdown": "media/walkthrough/install-extensions.md"
             }
