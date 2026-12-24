@@ -5,6 +5,13 @@
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
 版本號遵循 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [0.4.1](https://github.com/kcwang-cgmh/cgmh-vscode-setting-tool/compare/v0.4.0...v0.4.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* package.json 補上 repository 欄位，修正 VSIX 打包失敗 ([#5](https://github.com/kcwang-cgmh/cgmh-vscode-setting-tool/issues/5)) ([637ee66](https://github.com/kcwang-cgmh/cgmh-vscode-setting-tool/commit/637ee66d68c71e1bc8866cc7cd835eaa708dcc89))
+
 ## [0.4.0](https://github.com/kcwang-cgmh/cgmh-vscode-setting-tool/compare/v0.3.0...v0.4.0) (2026-03-26)
 
 
