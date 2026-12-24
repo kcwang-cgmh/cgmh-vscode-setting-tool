@@ -10,6 +10,22 @@ function isExtensionInstalled(extensionId: string): boolean {
     return vscode.extensions.getExtension(extensionId) !== undefined;
 }
 
+export interface ExtensionStatus {
+    installed: number;
+    total: number;
+}
+
+/**
+ * 推薦延伸模組的安裝進度（供側邊欄顯示）
+ */
+export function getExtensionStatus(): ExtensionStatus {
+    const all = extensionCatalog.flatMap((category) => category.extensions);
+    return {
+        installed: all.filter((ext) => isExtensionInstalled(ext.id)).length,
+        total: all.length,
+    };
+}
+
 interface InstallResult {
     name: string;
     id: string;
