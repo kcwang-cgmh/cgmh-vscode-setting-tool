@@ -50,7 +50,7 @@ describe("ToolsTreeDataProvider", () => {
             results: [
                 { name: "Node.js", status: "installed", version: "v22.0.0" },
                 { name: "Git", status: "installed", version: "2.45.0" },
-                { name: ".NET SDK 8.0", status: "missing", detail: "未偵測到", downloadUrl: "https://dotnet.microsoft.com" },
+                { name: ".NET SDK 10.0", status: "missing", detail: "未偵測到", downloadUrl: "https://dotnet.microsoft.com" },
             ],
         });
 
@@ -62,7 +62,7 @@ describe("ToolsTreeDataProvider", () => {
         expect(envItems).toHaveLength(3);
         expect(envItems[0]).toHaveProperty("label", "Node.js");
         expect(envItems[1]).toHaveProperty("label", "Git");
-        expect(envItems[2]).toHaveProperty("label", ".NET SDK 8.0");
+        expect(envItems[2]).toHaveProperty("label", ".NET SDK 10.0");
     });
 
     it("should create TreeItem with command for tool items", () => {

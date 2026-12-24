@@ -37,7 +37,7 @@
 ## 專案特定注意事項
 
 - 啟動後會自動觸發環境檢查，可由 `cgmh.skipEnvironmentCheck` 關閉。
-- .NET SDK 主版本由 `cgmh.requiredDotnetSdkVersion` 控制（預設 `8`）。
+- .NET SDK 主版本由 `cgmh.requiredDotnetSdkVersion` 控制（預設 `10`）。
 - 設定檔更新邏輯有版本控管（`settingsVersion`），不要破壞既有升級路徑。
 
 ## 文件入口（用連結，不重複貼內容）

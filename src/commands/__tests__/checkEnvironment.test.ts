@@ -25,7 +25,7 @@ const gitMisconfigured: EnvironmentReport = {
 const dotnetMissing: EnvironmentReport = {
     allPassed: false,
     results: [
-        { name: ".NET SDK 8.0", status: "missing", downloadUrl: "https://dotnet.microsoft.com/download/dotnet/8.0" },
+        { name: ".NET SDK 10.0", status: "missing", downloadUrl: "https://dotnet.microsoft.com/download/dotnet/10.0" },
     ],
 };
 

@@ -6,6 +6,6 @@
 |------|------|
 | **Node.js** | JavaScript 執行環境 |
 | **Git** | 版本控制（含 user.name / user.email 設定） |
-| **.NET SDK 8.0** | ASP.NET Core / Blazor 開發 |
+| **.NET SDK 10.0** | ASP.NET Core / Blazor 開發 |
 
 點擊上方「執行環境檢測」按鈕開始檢查。缺少的工具將提供下載連結，檢測結果也會顯示在側邊欄。

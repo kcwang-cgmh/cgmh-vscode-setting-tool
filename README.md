@@ -10,7 +10,7 @@
 
 - **Node.js** — JavaScript 執行環境
 - **Git** — 版本控制（含 `user.name` / `user.email` 設定檢查）
-- **.NET SDK 8.0** — ASP.NET Core / Blazor 開發（版本號可自訂）
+- **.NET SDK 10.0** — ASP.NET Core / Blazor 開發（版本號可自訂）
 
 每個項目顯示 ✅ 已安裝 / ⚠️ 設定不完整 / ❌ 未安裝，結果會即時顯示在側邊欄。
 
@@ -79,7 +79,7 @@
 | 設定 | 預設值 | 說明 |
 |------|--------|------|
 | `cgmh.skipEnvironmentCheck` | `false` | 啟動時略過自動環境檢測 |
-| `cgmh.requiredDotnetSdkVersion` | `"8"` | 必要的 .NET SDK 主版本號 |
+| `cgmh.requiredDotnetSdkVersion` | `"10"` | 必要的 .NET SDK 主版本號 |
 
 ## 開發文件
 

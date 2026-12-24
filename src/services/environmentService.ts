@@ -74,7 +74,7 @@ async function checkGit(): Promise<ToolCheckResult> {
 async function checkDotnetSdk(): Promise<ToolCheckResult> {
     const requiredVersion = vscode.workspace
         .getConfiguration("cgmh")
-        .get<string>("requiredDotnetSdkVersion", "8");
+        .get<string>("requiredDotnetSdkVersion", "10");
 
     const result = await runCommand("dotnet", ["--list-sdks"]);
     if (result.exitCode !== 0 || !result.stdout) {

@@ -64,8 +64,8 @@
         },
         "cgmh.requiredDotnetSdkVersion": {
           "type": "string",
-          "default": "8",
-          "description": "必要的 .NET SDK 主版本號（例如 \"8\"、\"9\"）"
+          "default": "10",
+          "description": "必要的 .NET SDK 主版本號（例如 \"10\"、\"8\"）"
         }
       }
     },
@@ -78,7 +78,7 @@
           {
             "id": "cgmh.setup.checkEnv",
             "title": "環境檢測",
-            "description": "檢查 Node.js、Git、.NET SDK 8.0 是否已正確安裝與設定。\n\n[執行環境檢測](command:cgmh.checkEnvironment)",
+            "description": "檢查 Node.js、Git、.NET SDK 10.0 是否已正確安裝與設定。\n\n[執行環境檢測](command:cgmh.checkEnvironment)",
             "media": {
               "markdown": "media/walkthrough/check-environment.md"
             }
