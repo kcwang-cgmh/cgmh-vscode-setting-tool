@@ -8,6 +8,21 @@ export interface ApplyResult {
     applied: number;
     skipped: number;
     updated: number;
+    /** 寫入失敗的設定鍵（例如對應的延伸模組尚未安裝，設定未註冊） */
+    failed: string[];
+}
+
+/**
+ * 寫入單一設定；失敗時回傳 false 而不拋出例外，避免一項失敗中斷整個套用流程。
+ * VS Code 會拒絕寫入未註冊的設定鍵（例如尚未安裝對應的延伸模組）。
+ */
+async function tryUpdate(update: () => Thenable<void>): Promise<boolean> {
+    try {
+        await update();
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -24,6 +39,7 @@ export async function applyDefaultSettings(globalState: vscode.Memento): Promise
     let applied = 0;
     let skipped = 0;
     let updated = 0;
+    const failed: string[] = [];
     const newSnapshot: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(defaultSettings)) {
@@ -34,59 +50,55 @@ export async function applyDefaultSettings(globalState: vscode.Memento): Promise
             const langValue = value as Record<string, unknown>;
             for (const [subKey, subVal] of Object.entries(langValue)) {
                 const snapshotKey = `${key}.${subKey}`;
-                newSnapshot[snapshotKey] = subVal;
 
                 const subInspection = langConfig.inspect(subKey);
                 const currentValue = subInspection?.globalLanguageValue;
+                const isNew = currentValue === undefined;
 
-                if (currentValue === undefined) {
-                    await langConfig.update(subKey, subVal, vscode.ConfigurationTarget.Global, true);
-                    applied++;
-                } else if (isUpgrade && deepEqual(currentValue, snapshot[snapshotKey])) {
-                    await langConfig.update(subKey, subVal, vscode.ConfigurationTarget.Global, true);
-                    updated++;
-                } else {
+                if (!isNew && !(isUpgrade && deepEqual(currentValue, snapshot[snapshotKey]))) {
+                    newSnapshot[snapshotKey] = subVal;
                     skipped++;
+                    continue;
                 }
+
+                const ok = await tryUpdate(() =>
+                    langConfig.update(subKey, subVal, vscode.ConfigurationTarget.Global, true)
+                );
+                if (!ok) {
+                    failed.push(snapshotKey);
+                    continue;
+                }
+                newSnapshot[snapshotKey] = subVal;
+                if (isNew) { applied++; } else { updated++; }
             }
             continue;
         }
 
-        newSnapshot[key] = value;
         const inspection = config.inspect(key);
+        const isNew = inspection?.globalValue === undefined;
 
-        if (inspection?.globalValue === undefined) {
-            // 設定不存在，補上
-            const dotIndex = key.lastIndexOf(".");
-            if (dotIndex === -1) {
-                await config.update(key, value, vscode.ConfigurationTarget.Global);
-            } else {
-                const section = key.substring(0, dotIndex);
-                const prop = key.substring(dotIndex + 1);
-                await vscode.workspace.getConfiguration(section).update(prop, value, vscode.ConfigurationTarget.Global);
-            }
-            applied++;
-        } else if (isUpgrade && deepEqual(inspection.globalValue, snapshot[key])) {
-            // 版本升級 + 使用者沒手動改過（現值 === 上次套用值）→ 覆蓋
-            const dotIndex = key.lastIndexOf(".");
-            if (dotIndex === -1) {
-                await config.update(key, value, vscode.ConfigurationTarget.Global);
-            } else {
-                const section = key.substring(0, dotIndex);
-                const prop = key.substring(dotIndex + 1);
-                await vscode.workspace.getConfiguration(section).update(prop, value, vscode.ConfigurationTarget.Global);
-            }
-            updated++;
-        } else {
+        // 已有值，且不是「版本升級 + 使用者沒手動改過（現值 === 上次套用值）」→ 保留使用者的值
+        if (!isNew && !(isUpgrade && deepEqual(inspection?.globalValue, snapshot[key]))) {
+            newSnapshot[key] = value;
             skipped++;
+            continue;
         }
+
+        const ok = await tryUpdate(() => config.update(key, value, vscode.ConfigurationTarget.Global));
+        if (!ok) {
+            // 不寫入快照：下次套用時該設定仍視為「缺少」，會再嘗試一次
+            failed.push(key);
+            continue;
+        }
+        newSnapshot[key] = value;
+        if (isNew) { applied++; } else { updated++; }
     }
 
     // 記錄版本號和快照
     await globalState.update(APPLIED_VERSION_KEY, settingsVersion);
     await globalState.update(APPLIED_SNAPSHOT_KEY, newSnapshot);
 
-    return { applied, skipped, updated };
+    return { applied, skipped, updated, failed };
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -121,17 +133,27 @@ export async function setupProfile(globalState: vscode.Memento): Promise<void> {
     }
 
     if (choice.value === "create") {
-        await vscode.commands.executeCommand("workbench.profiles.actions.createProfile");
-
-        const proceed = await vscode.window.showInformationMessage(
-            "Profile 建立完成後，是否要套用長庚醫科預設設定？",
-            "套用設定",
-            "取消"
-        );
-
-        if (proceed !== "套用設定") {
-            return;
+        // VS Code 沒有提供「建立並切換 Profile」的 API，這個命令只會開啟建立畫面並立即返回。
+        // 此時新 Profile 尚未建立、也尚未切換，若直接套用會寫進目前的 Profile，
+        // 因此這裡只引導使用者，切換完成後再自行執行套用。
+        let opened = true;
+        try {
+            await vscode.commands.executeCommand("workbench.profiles.actions.createProfile");
+        } catch {
+            opened = false;
         }
+
+        const steps =
+            "請建立並切換到新的設定檔（建議從目前的設定檔複製，以保留本工具），" +
+            "再重新執行「建立設定檔」並選擇「套用到目前的設定檔」。";
+        if (opened) {
+            vscode.window.showInformationMessage(`已開啟設定檔建立畫面。${steps}`);
+        } else {
+            vscode.window.showWarningMessage(
+                `無法自動開啟設定檔建立畫面，請從左下角齒輪 →「設定檔」手動建立。${steps}`
+            );
+        }
+        return;
     }
 
     // 計算將要套用的設定數量
@@ -199,5 +221,16 @@ export async function setupProfile(globalState: vscode.Memento): Promise<void> {
     if (result.updated > 0) { resultParts.push(`更新 ${result.updated} 項`); }
     if (result.skipped > 0) { resultParts.push(`跳過 ${result.skipped} 項`); }
 
-    vscode.window.showInformationMessage(`設定套用完成！${resultParts.join("、")}。`);
+    if (result.failed.length === 0) {
+        vscode.window.showInformationMessage(`設定套用完成！${resultParts.join("、")}。`);
+        return;
+    }
+
+    const shown = result.failed.slice(0, 3).join("、");
+    const more = result.failed.length > 3 ? ` 等 ${result.failed.length} 項` : "";
+    const summary = resultParts.length > 0 ? `${resultParts.join("、")}；` : "";
+    vscode.window.showWarningMessage(
+        `設定套用完成，${summary}有 ${result.failed.length} 項無法套用（${shown}${more}）。` +
+        "通常是對應的延伸模組尚未安裝，請先安裝推薦延伸模組後再執行一次。"
+    );
 }

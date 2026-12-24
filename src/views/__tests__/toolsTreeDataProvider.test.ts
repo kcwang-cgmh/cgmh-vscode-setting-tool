@@ -83,4 +83,21 @@ describe("ToolsTreeDataProvider", () => {
 
         expect(treeItem).toBeInstanceOf(vscode.TreeItem);
     });
+
+    it("should show a given report via setReport without re-running the check", () => {
+        const listener = vi.fn();
+        provider.onDidChangeTreeData(listener);
+
+        provider.setReport({
+            allPassed: false,
+            results: [{ name: "Git", status: "misconfigured", version: "2.45.0", detail: "尚未設定 user.name" }],
+        });
+
+        const root = provider.getChildren();
+        const envItems = provider.getChildren(root[0]);
+        expect(envItems).toHaveLength(1);
+        expect(envItems[0]).toMatchObject({ label: "Git", iconId: "warning" });
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(mockCheckEnvironment).not.toHaveBeenCalled();
+    });
 });
