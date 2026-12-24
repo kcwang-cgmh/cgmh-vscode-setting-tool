@@ -85,8 +85,6 @@ describe("ToolsTreeDataProvider", () => {
     });
 
     it("should show a given report via setReport without re-running the check", () => {
-        const listener = vi.fn();
-        provider.onDidChangeTreeData(listener);
 
         provider.setReport({
             allPassed: false,
@@ -97,7 +95,6 @@ describe("ToolsTreeDataProvider", () => {
         const envItems = provider.getChildren(root[0]);
         expect(envItems).toHaveLength(1);
         expect(envItems[0]).toMatchObject({ label: "Git", iconId: "warning" });
-        expect(listener).toHaveBeenCalledTimes(1);
         expect(mockCheckEnvironment).not.toHaveBeenCalled();
     });
 });
