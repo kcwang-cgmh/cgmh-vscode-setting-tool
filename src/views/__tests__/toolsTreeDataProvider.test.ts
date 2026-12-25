@@ -50,7 +50,7 @@ describe("ToolsTreeDataProvider", () => {
             results: [
                 { name: "Node.js", status: "installed", version: "v22.0.0" },
                 { name: "Git", status: "installed", version: "2.45.0" },
-                { name: ".NET SDK 8.0", status: "missing", detail: "未偵測到", downloadUrl: "https://dotnet.microsoft.com" },
+                { name: ".NET SDK 10.0", status: "missing", detail: "未偵測到", downloadUrl: "https://dotnet.microsoft.com" },
             ],
         });
 
@@ -62,7 +62,7 @@ describe("ToolsTreeDataProvider", () => {
         expect(envItems).toHaveLength(3);
         expect(envItems[0]).toHaveProperty("label", "Node.js");
         expect(envItems[1]).toHaveProperty("label", "Git");
-        expect(envItems[2]).toHaveProperty("label", ".NET SDK 8.0");
+        expect(envItems[2]).toHaveProperty("label", ".NET SDK 10.0");
     });
 
     it("should create TreeItem with command for tool items", () => {
@@ -82,5 +82,19 @@ describe("ToolsTreeDataProvider", () => {
         const treeItem = provider.getTreeItem(categories[0]);
 
         expect(treeItem).toBeInstanceOf(vscode.TreeItem);
+    });
+
+    it("should show a given report via setReport without re-running the check", () => {
+
+        provider.setReport({
+            allPassed: false,
+            results: [{ name: "Git", status: "misconfigured", version: "2.45.0", detail: "尚未設定 user.name" }],
+        });
+
+        const root = provider.getChildren();
+        const envItems = provider.getChildren(root[0]);
+        expect(envItems).toHaveLength(1);
+        expect(envItems[0]).toMatchObject({ label: "Git", iconId: "warning" });
+        expect(mockCheckEnvironment).not.toHaveBeenCalled();
     });
 });

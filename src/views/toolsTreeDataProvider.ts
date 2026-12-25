@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { checkEnvironment, type ToolCheckResult, type ToolStatus } from "../services/environmentService";
+import { checkEnvironment, type EnvironmentReport, type ToolCheckResult, type ToolStatus } from "../services/environmentService";
 
 type TreeNode = CategoryNode | ToolItemNode | EnvResultNode;
 
@@ -68,7 +68,11 @@ export class ToolsTreeDataProvider implements vscode.TreeDataProvider<TreeNode> 
     private envResults: readonly EnvResultNode[] = [];
 
     async refresh(): Promise<void> {
-        const report = await checkEnvironment();
+        this.setReport(await checkEnvironment());
+    }
+
+    /** 以既有的檢測結果更新顯示，不重新執行檢測 */
+    setReport(report: EnvironmentReport): void {
         this.envResults = report.results.map(toEnvResultNode);
         this._onDidChangeTreeData.fire();
     }

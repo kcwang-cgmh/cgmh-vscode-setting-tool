@@ -11,9 +11,9 @@ const mockRunCommand = vi.mocked(commandModule.runCommand);
 describe("checkEnvironment", () => {
     beforeEach(() => {
         vi.resetAllMocks();
-        // 預設 SDK 版本為 "8"
+        // 預設 SDK 版本為 "10"
         vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
-            get: vi.fn().mockReturnValue("8"),
+            get: vi.fn().mockReturnValue("10"),
         } as unknown as ReturnType<typeof vscode.workspace.getConfiguration>);
     });
 
@@ -32,7 +32,7 @@ describe("checkEnvironment", () => {
                 return { stdout: "test@example.com", stderr: "", exitCode: 0 };
             }
             if (cmd === "dotnet") {
-                return { stdout: "8.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
+                return { stdout: "10.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
             }
             return { stdout: "", stderr: "", exitCode: 1 };
         });
@@ -43,7 +43,7 @@ describe("checkEnvironment", () => {
         expect(report.results).toHaveLength(3);
         expect(report.results[0]).toMatchObject({ name: "Node.js", status: "installed", version: "v20.10.0" });
         expect(report.results[1]).toMatchObject({ name: "Git", status: "installed", version: "2.43.0" });
-        expect(report.results[2]).toMatchObject({ name: ".NET SDK 8.0", status: "installed", version: "8.0.100" });
+        expect(report.results[2]).toMatchObject({ name: ".NET SDK 10.0", status: "installed", version: "10.0.100" });
     });
 
     it("should report missing Node.js", async () => {
@@ -58,7 +58,7 @@ describe("checkEnvironment", () => {
                 return { stdout: "value", stderr: "", exitCode: 0 };
             }
             if (cmd === "dotnet") {
-                return { stdout: "8.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
+                return { stdout: "10.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
             }
             return { stdout: "", stderr: "", exitCode: 1 };
         });
@@ -85,7 +85,7 @@ describe("checkEnvironment", () => {
                 return { stdout: "test@example.com", stderr: "", exitCode: 0 };
             }
             if (cmd === "dotnet") {
-                return { stdout: "8.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
+                return { stdout: "10.0.100 [/usr/share/dotnet/sdk]", stderr: "", exitCode: 0 };
             }
             return { stdout: "", stderr: "", exitCode: 1 };
         });
@@ -117,7 +117,7 @@ describe("checkEnvironment", () => {
         const report = await checkEnvironment();
 
         expect(report.allPassed).toBe(false);
-        expect(report.results[2]).toMatchObject({ name: ".NET SDK 8.0", status: "missing" });
+        expect(report.results[2]).toMatchObject({ name: ".NET SDK 10.0", status: "missing" });
         expect(report.results[2].detail).toContain("7.0.400");
     });
 
@@ -167,6 +167,6 @@ describe("checkEnvironment", () => {
 
         const report = await checkEnvironment();
 
-        expect(report.results[2]).toMatchObject({ name: ".NET SDK 8.0", status: "missing" });
+        expect(report.results[2]).toMatchObject({ name: ".NET SDK 10.0", status: "missing" });
     });
 });
