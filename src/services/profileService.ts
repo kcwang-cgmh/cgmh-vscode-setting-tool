@@ -3,24 +3,6 @@ import { defaultSettings, settingsVersion } from "../data/defaultSettings";
 
 const APPLIED_VERSION_KEY = "cgmh.appliedSettingsVersion";
 const APPLIED_SNAPSHOT_KEY = "cgmh.appliedSettingsSnapshot";
-const NOTIFIED_VERSION_KEY = "cgmh.notifiedSettingsVersion";
-const LAST_APPLY_BACKUP_KEY = "cgmh.lastApplyBackup";
-
-/**
- * 單一設定相對於標準值的狀態：
- * - add：使用者尚未設定，可新增
- * - update：現值仍是本工具上次寫入的值，而標準值已改變，可更新
- * - same：現值已等於標準值
- * - custom：使用者自行設定了不同的值，不會被覆蓋
- */
-export type SettingAction = "add" | "update" | "same" | "custom";
-
-export interface SettingPlanItem {
-    key: string;
-    action: SettingAction;
-    currentValue: unknown;
-    targetValue: unknown;
-}
 
 export interface ApplyResult {
     applied: number;
@@ -28,140 +10,6 @@ export interface ApplyResult {
     updated: number;
     /** 寫入失敗的設定鍵（例如對應的延伸模組尚未安裝，設定未註冊） */
     failed: string[];
-}
-
-export interface RevertResult {
-    reverted: number;
-    /** 套用後又被使用者改過的設定，保留現值不還原 */
-    skipped: number;
-    failed: string[];
-}
-
-export interface SettingsStatus {
-    total: number;
-    /** 現值已等於標準值的數量 */
-    matched: number;
-    /** 可新增或更新的數量 */
-    pending: number;
-    /** 使用者自訂、不會被覆蓋的數量 */
-    customized: number;
-    /** 曾套用過舊版設定，且新版有可套用的變更 */
-    updateAvailable: boolean;
-    canRevert: boolean;
-}
-
-interface BackupEntry {
-    key: string;
-    hadValue: boolean;
-    previousValue?: unknown;
-    hadSnapshot: boolean;
-    previousSnapshot?: unknown;
-    writtenValue: unknown;
-}
-
-interface ApplyBackup {
-    appliedAt: string;
-    entries: BackupEntry[];
-}
-
-interface SettingEntry {
-    /** 一般設定為設定鍵；語言設定為 "[langId].subKey" */
-    key: string;
-    targetValue: unknown;
-    read(): unknown;
-    write(value: unknown): Thenable<void>;
-}
-
-/**
- * 將 defaultSettings 攤平成可讀寫的項目，語言設定（如 "[markdown]"）逐一展開
- */
-function listEntries(): SettingEntry[] {
-    const config = vscode.workspace.getConfiguration();
-    const entries: SettingEntry[] = [];
-
-    for (const [key, value] of Object.entries(defaultSettings)) {
-        if (key.startsWith("[") && key.endsWith("]")) {
-            const langConfig = vscode.workspace.getConfiguration("", { languageId: key.slice(1, -1) });
-            for (const [subKey, subVal] of Object.entries(value as Record<string, unknown>)) {
-                entries.push({
-                    key: `${key}.${subKey}`,
-                    targetValue: subVal,
-                    read: () => langConfig.inspect(subKey)?.globalLanguageValue,
-                    write: (v) => langConfig.update(subKey, v, vscode.ConfigurationTarget.Global, true),
-                });
-            }
-            continue;
-        }
-
-        entries.push({
-            key,
-            targetValue: value,
-            read: () => config.inspect(key)?.globalValue,
-            write: (v) => config.update(key, v, vscode.ConfigurationTarget.Global),
-        });
-    }
-
-    return entries;
-}
-
-function readSnapshot(globalState: vscode.Memento): Record<string, unknown> {
-    return globalState.get<Record<string, unknown>>(APPLIED_SNAPSHOT_KEY, {});
-}
-
-function classify(entry: SettingEntry, snapshot: Record<string, unknown>): SettingPlanItem {
-    const currentValue = entry.read();
-    let action: SettingAction;
-    if (currentValue === undefined) {
-        action = "add";
-    } else if (deepEqual(currentValue, entry.targetValue)) {
-        action = "same";
-    } else if (entry.key in snapshot && deepEqual(currentValue, snapshot[entry.key])) {
-        // 現值 === 上次套用值 → 使用者沒手動改過，可以跟著標準值更新
-        action = "update";
-    } else {
-        action = "custom";
-    }
-    return { key: entry.key, action, currentValue, targetValue: entry.targetValue };
-}
-
-/**
- * 計算每一項設定相對於標準值的狀態，不做任何寫入（供預覽與狀態顯示使用）
- */
-export function planSettings(globalState: vscode.Memento): SettingPlanItem[] {
-    const snapshot = readSnapshot(globalState);
-    return listEntries().map((entry) => classify(entry, snapshot));
-}
-
-export function getSettingsStatus(globalState: vscode.Memento): SettingsStatus {
-    const plan = planSettings(globalState);
-    const count = (...actions: SettingAction[]) => plan.filter((p) => actions.includes(p.action)).length;
-    const pending = count("add", "update");
-    const previousVersion = globalState.get<number>(APPLIED_VERSION_KEY, 0);
-
-    return {
-        total: plan.length,
-        matched: count("same"),
-        pending,
-        customized: count("custom"),
-        updateAvailable: previousVersion > 0 && previousVersion < settingsVersion && pending > 0,
-        canRevert: hasRevertableBackup(globalState),
-    };
-}
-
-/**
- * 是否該主動通知「標準設定已更新」。每個設定版本只通知一次，
- * 回傳可套用的項目數；不需通知時回傳 undefined。
- */
-export function getPendingUpdateNotice(globalState: vscode.Memento): number | undefined {
-    if (globalState.get<number>(NOTIFIED_VERSION_KEY, 0) >= settingsVersion) {
-        return undefined;
-    }
-    const status = getSettingsStatus(globalState);
-    return status.updateAvailable ? status.pending : undefined;
-}
-
-export async function markUpdateNotified(globalState: vscode.Memento): Promise<void> {
-    await globalState.update(NOTIFIED_VERSION_KEY, settingsVersion);
 }
 
 /**
@@ -179,125 +27,78 @@ async function tryUpdate(update: () => Thenable<void>): Promise<boolean> {
 
 /**
  * 套用預設設定到使用者的 Global 設定中
- * - 尚未設定的項目：補上
- * - 現值仍是上次套用值、而標準值已改變的項目：更新
- * - 使用者手動修改過的項目：保留不動
- *
- * @param onlyKeys 只套用指定的設定鍵；省略時套用所有可套用的項目
+ * - 首次套用：只補上缺少的設定
+ * - 版本更新：比對上次套用的快照，只覆蓋使用者沒有手動修改過的設定
  */
-export async function applyDefaultSettings(
-    globalState: vscode.Memento,
-    onlyKeys?: ReadonlySet<string>
-): Promise<ApplyResult> {
-    const snapshot = readSnapshot(globalState);
-    const newSnapshot: Record<string, unknown> = { ...snapshot };
-    const backupEntries: BackupEntry[] = [];
-    const failed: string[] = [];
+export async function applyDefaultSettings(globalState: vscode.Memento): Promise<ApplyResult> {
+    const config = vscode.workspace.getConfiguration();
+    const previousVersion = globalState.get<number>(APPLIED_VERSION_KEY, 0);
+    const snapshot = globalState.get<Record<string, unknown>>(APPLIED_SNAPSHOT_KEY, {});
+    const isUpgrade = previousVersion > 0 && previousVersion < settingsVersion;
+
     let applied = 0;
     let skipped = 0;
     let updated = 0;
+    const failed: string[] = [];
+    const newSnapshot: Record<string, unknown> = {};
 
-    for (const entry of listEntries()) {
-        const item = classify(entry, snapshot);
+    for (const [key, value] of Object.entries(defaultSettings)) {
+        // 處理語言設定（如 "[markdown]"）
+        if (key.startsWith("[") && key.endsWith("]")) {
+            const langId = key.slice(1, -1);
+            const langConfig = vscode.workspace.getConfiguration("", { languageId: langId });
+            const langValue = value as Record<string, unknown>;
+            for (const [subKey, subVal] of Object.entries(langValue)) {
+                const snapshotKey = `${key}.${subKey}`;
 
-        if (item.action === "same") {
-            newSnapshot[entry.key] = entry.targetValue;
+                const subInspection = langConfig.inspect(subKey);
+                const currentValue = subInspection?.globalLanguageValue;
+                const isNew = currentValue === undefined;
+
+                if (!isNew && !(isUpgrade && deepEqual(currentValue, snapshot[snapshotKey]))) {
+                    newSnapshot[snapshotKey] = subVal;
+                    skipped++;
+                    continue;
+                }
+
+                const ok = await tryUpdate(() =>
+                    langConfig.update(subKey, subVal, vscode.ConfigurationTarget.Global, true)
+                );
+                if (!ok) {
+                    failed.push(snapshotKey);
+                    continue;
+                }
+                newSnapshot[snapshotKey] = subVal;
+                if (isNew) { applied++; } else { updated++; }
+            }
+            continue;
+        }
+
+        const inspection = config.inspect(key);
+        const isNew = inspection?.globalValue === undefined;
+
+        // 已有值，且不是「版本升級 + 使用者沒手動改過（現值 === 上次套用值）」→ 保留使用者的值
+        if (!isNew && !(isUpgrade && deepEqual(inspection?.globalValue, snapshot[key]))) {
+            newSnapshot[key] = value;
             skipped++;
             continue;
         }
-        if (item.action === "custom" || (onlyKeys && !onlyKeys.has(entry.key))) {
-            // 不動快照：未選取的項目下次仍會被列為可套用
-            skipped++;
-            continue;
-        }
 
-        const ok = await tryUpdate(() => entry.write(entry.targetValue));
+        const ok = await tryUpdate(() => config.update(key, value, vscode.ConfigurationTarget.Global));
         if (!ok) {
-            // 不寫入快照：下次套用時會再嘗試一次
-            failed.push(entry.key);
+            // 不寫入快照：下次套用時該設定仍視為「缺少」，會再嘗試一次
+            failed.push(key);
             continue;
         }
-
-        backupEntries.push({
-            key: entry.key,
-            hadValue: item.currentValue !== undefined,
-            previousValue: item.currentValue,
-            hadSnapshot: entry.key in snapshot,
-            previousSnapshot: snapshot[entry.key],
-            writtenValue: entry.targetValue,
-        });
-        newSnapshot[entry.key] = entry.targetValue;
-        if (item.action === "add") { applied++; } else { updated++; }
+        newSnapshot[key] = value;
+        if (isNew) { applied++; } else { updated++; }
     }
 
     // 記錄版本號和快照
     await globalState.update(APPLIED_VERSION_KEY, settingsVersion);
     await globalState.update(APPLIED_SNAPSHOT_KEY, newSnapshot);
 
-    // 有實際寫入才更新備份，避免一次「沒有變更」的套用蓋掉可還原的紀錄
-    if (backupEntries.length > 0) {
-        const backup: ApplyBackup = { appliedAt: new Date().toISOString(), entries: backupEntries };
-        await globalState.update(LAST_APPLY_BACKUP_KEY, backup);
-    }
-
     return { applied, skipped, updated, failed };
-}
-
-function readBackup(globalState: vscode.Memento): ApplyBackup | undefined {
-    const backup = globalState.get<ApplyBackup>(LAST_APPLY_BACKUP_KEY);
-    return backup && backup.entries.length > 0 ? backup : undefined;
-}
-
-export function hasRevertableBackup(globalState: vscode.Memento): boolean {
-    return readBackup(globalState) !== undefined;
-}
-
-/** 上次套用所寫入的設定數量；沒有可還原的紀錄時回傳 0 */
-export function getRevertableCount(globalState: vscode.Memento): number {
-    return readBackup(globalState)?.entries.length ?? 0;
-}
-
-/**
- * 還原上次套用所寫入的設定。
- * 只還原「現值仍等於當時寫入值」的項目；套用後使用者又改過的設定會保留現值。
- */
-export async function revertLastApply(globalState: vscode.Memento): Promise<RevertResult> {
-    const backup = readBackup(globalState);
-    if (!backup) {
-        return { reverted: 0, skipped: 0, failed: [] };
-    }
-
-    const entriesByKey = new Map(listEntries().map((e) => [e.key, e]));
-    const newSnapshot: Record<string, unknown> = { ...readSnapshot(globalState) };
-    const failed: string[] = [];
-    let reverted = 0;
-    let skipped = 0;
-
-    for (const record of backup.entries) {
-        const entry = entriesByKey.get(record.key);
-        if (!entry || !deepEqual(entry.read(), record.writtenValue)) {
-            skipped++;
-            continue;
-        }
-
-        const ok = await tryUpdate(() => entry.write(record.hadValue ? record.previousValue : undefined));
-        if (!ok) {
-            failed.push(record.key);
-            continue;
-        }
-
-        if (record.hadSnapshot) {
-            newSnapshot[record.key] = record.previousSnapshot;
-        } else {
-            delete newSnapshot[record.key];
-        }
-        reverted++;
-    }
-
-    await globalState.update(APPLIED_SNAPSHOT_KEY, newSnapshot);
-    await globalState.update(LAST_APPLY_BACKUP_KEY, undefined);
-
-    return { reverted, skipped, failed };
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -313,4 +114,123 @@ function deepEqual(a: unknown, b: unknown): boolean {
 
     if (aKeys.length !== bKeys.length) { return false; }
     return aKeys.every((key) => deepEqual(aObj[key], bObj[key]));
+}
+
+/**
+ * Profile 建立與設定套用流程
+ */
+export async function setupProfile(globalState: vscode.Memento): Promise<void> {
+    const choice = await vscode.window.showQuickPick(
+        [
+            { label: "$(add) 建立新的設定檔 (Profile)", description: "建立新 Profile 後套用預設設定", value: "create" },
+            { label: "$(settings-gear) 套用到目前的設定檔", description: "將預設設定套用到目前使用中的 Profile", value: "apply" },
+        ],
+        { title: "長庚醫科開發設定工具", placeHolder: "請選擇操作方式" }
+    );
+
+    if (!choice) {
+        return;
+    }
+
+    if (choice.value === "create") {
+        // VS Code 沒有提供「建立並切換 Profile」的 API，這個命令只會開啟建立畫面並立即返回。
+        // 此時新 Profile 尚未建立、也尚未切換，若直接套用會寫進目前的 Profile，
+        // 因此這裡只引導使用者，切換完成後再自行執行套用。
+        let opened = true;
+        try {
+            await vscode.commands.executeCommand("workbench.profiles.actions.createProfile");
+        } catch {
+            opened = false;
+        }
+
+        const steps =
+            "請建立並切換到新的設定檔（建議從目前的設定檔複製，以保留本工具），" +
+            "再重新執行「建立設定檔」並選擇「套用到目前的設定檔」。";
+        if (opened) {
+            vscode.window.showInformationMessage(`已開啟設定檔建立畫面。${steps}`);
+        } else {
+            vscode.window.showWarningMessage(
+                `無法自動開啟設定檔建立畫面，請從左下角齒輪 →「設定檔」手動建立。${steps}`
+            );
+        }
+        return;
+    }
+
+    // 計算將要套用的設定數量
+    const previousVersion = globalState.get<number>(APPLIED_VERSION_KEY, 0);
+    const snapshot = globalState.get<Record<string, unknown>>(APPLIED_SNAPSHOT_KEY, {});
+    const isUpgrade = previousVersion > 0 && previousVersion < settingsVersion;
+    const config = vscode.workspace.getConfiguration();
+    let newCount = 0;
+    let updateCount = 0;
+
+    for (const key of Object.keys(defaultSettings)) {
+        if (key.startsWith("[") && key.endsWith("]")) {
+            const langId = key.slice(1, -1);
+            const langConfig = vscode.workspace.getConfiguration("", { languageId: langId });
+            const langValue = defaultSettings[key] as Record<string, unknown>;
+            for (const subKey of Object.keys(langValue)) {
+                const subInspection = langConfig.inspect(subKey);
+                const currentValue = subInspection?.globalLanguageValue;
+                if (currentValue === undefined) {
+                    newCount++;
+                } else if (isUpgrade && deepEqual(currentValue, snapshot[`${key}.${subKey}`])) {
+                    updateCount++;
+                }
+            }
+            continue;
+        }
+        const inspection = config.inspect(key);
+        if (inspection?.globalValue === undefined) {
+            newCount++;
+        } else if (isUpgrade && deepEqual(inspection.globalValue, snapshot[key])) {
+            updateCount++;
+        }
+    }
+
+    if (newCount === 0 && updateCount === 0) {
+        vscode.window.showInformationMessage("所有預設設定已是最新，無需額外套用。");
+        return;
+    }
+
+    const parts: string[] = [];
+    if (newCount > 0) { parts.push(`${newCount} 項新設定`); }
+    if (updateCount > 0) { parts.push(`${updateCount} 項更新設定`); }
+
+    const confirm = await vscode.window.showInformationMessage(
+        `將套用 ${parts.join("、")}（已自訂的設定不會被覆蓋），是否繼續？`,
+        "確認套用",
+        "取消"
+    );
+
+    if (confirm !== "確認套用") {
+        return;
+    }
+
+    const result = await vscode.window.withProgress(
+        {
+            location: vscode.ProgressLocation.Notification,
+            title: "正在套用預設設定...",
+            cancellable: false,
+        },
+        async () => applyDefaultSettings(globalState)
+    );
+
+    const resultParts: string[] = [];
+    if (result.applied > 0) { resultParts.push(`新增 ${result.applied} 項`); }
+    if (result.updated > 0) { resultParts.push(`更新 ${result.updated} 項`); }
+    if (result.skipped > 0) { resultParts.push(`跳過 ${result.skipped} 項`); }
+
+    if (result.failed.length === 0) {
+        vscode.window.showInformationMessage(`設定套用完成！${resultParts.join("、")}。`);
+        return;
+    }
+
+    const shown = result.failed.slice(0, 3).join("、");
+    const more = result.failed.length > 3 ? ` 等 ${result.failed.length} 項` : "";
+    const summary = resultParts.length > 0 ? `${resultParts.join("、")}；` : "";
+    vscode.window.showWarningMessage(
+        `設定套用完成，${summary}有 ${result.failed.length} 項無法套用（${shown}${more}）。` +
+        "通常是對應的延伸模組尚未安裝，請先安裝推薦延伸模組後再執行一次。"
+    );
 }

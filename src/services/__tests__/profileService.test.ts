@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { applyDefaultSettings } from "../profileService";
+import { applyDefaultSettings, setupProfile } from "../profileService";
 import * as vscode from "vscode";
 import * as settingsModule from "../../data/defaultSettings";
 
@@ -203,5 +203,50 @@ describe("applyDefaultSettings", () => {
         expect(snapshot).not.toHaveProperty([failingKey]);
         expect(Object.keys(snapshot)).toHaveLength(keys.length - 1);
         expect(store["cgmh.appliedSettingsVersion"]).toBe(settingsModule.settingsVersion);
+    });
+});
+
+describe("setupProfile", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+    });
+
+    it("should only guide the user when creating a new profile, without applying settings", async () => {
+        const update = vi.fn();
+        vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+            get: vi.fn(),
+            inspect: vi.fn().mockReturnValue({ globalValue: undefined }),
+            update,
+        } as unknown as ReturnType<typeof vscode.workspace.getConfiguration>);
+        vi.mocked(vscode.window.showQuickPick).mockResolvedValue({ label: "", value: "create" } as never);
+
+        const globalState = createMockGlobalState();
+        await setupProfile(globalState);
+
+        expect(vscode.commands.executeCommand).toHaveBeenCalledWith("workbench.profiles.actions.createProfile");
+        expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(1);
+        expect(update).not.toHaveBeenCalled();
+        expect(globalState.update).not.toHaveBeenCalled();
+    });
+
+    it("should warn with the failed keys when some settings cannot be applied", async () => {
+        const failingKey = Object.keys(defaultSettings)[0];
+        vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({
+            get: vi.fn(),
+            inspect: vi.fn().mockReturnValue({ globalValue: undefined }),
+            update: vi.fn(async (key: string) => {
+                if (key === failingKey) { throw new Error("not registered"); }
+            }),
+        } as unknown as ReturnType<typeof vscode.workspace.getConfiguration>);
+        vi.mocked(vscode.window.showQuickPick).mockResolvedValue({ label: "", value: "apply" } as never);
+        vi.mocked(vscode.window.showInformationMessage).mockResolvedValue("確認套用" as never);
+        vi.mocked(vscode.window.withProgress).mockImplementation(
+            async (_options, task) => task({ report: vi.fn() }, undefined as never)
+        );
+
+        await setupProfile(createMockGlobalState());
+
+        expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(vscode.window.showWarningMessage).mock.calls[0][0]).toContain(failingKey);
     });
 });

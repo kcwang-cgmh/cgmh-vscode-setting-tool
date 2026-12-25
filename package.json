@@ -49,11 +49,6 @@
         "category": "長庚醫科"
       },
       {
-        "command": "cgmh.revertSettings",
-        "title": "還原上次套用的設定",
-        "category": "長庚醫科"
-      },
-      {
         "command": "cgmh.installExtensions",
         "title": "安裝推薦延伸模組",
         "category": "長庚醫科"
